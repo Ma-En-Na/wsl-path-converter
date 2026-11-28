@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Windows ↔ WSL 路径转换器</title>
+<style>
+  :root{
+    --bg:#0f1420;
+    --panel:#1a2233;
+    --panel-2:#222c42;
+    --border:#2e3a55;
+    --text:#e6ecf5;
+    --muted:#8fa0bd;
+    --accent:#4f8cff;
+    --accent-2:#22c55e;
+    --warn:#f59e0b;
+    --mono:"Cascadia Code","JetBrains Mono",Consolas,Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    background:var(--bg);color:var(--text);
+    min-height:100vh;padding:32px 20px;
+    display:flex;justify-content:center;
+  }
+  .wrap{width:100%;max-width:880px}
+  h1{font-size:22px;margin-bottom:6px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  .panel{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:14px;padding:20px;margin-bottom:18px;
+  }
+  .dir-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  .dir-label{font-size:13px;color:var(--muted)}
+  .seg{display:flex;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  .seg button{
+    background:transparent;border:none;color:var(--muted);
+    padding:8px 16px;font-size:13px;cursor:pointer;
+    font-family:inherit;
+  }
+  .seg button.active{background:var(--accent);color:#fff}
+  textarea{
+    width:100%;min-height:120px;background:var(--panel-2);
+    border:1px solid var(--border);border-radius:10px;
+    color:var(--text);font-family:var(--mono);font-size:14px;
+    padding:12px;resize:vertical;line-height:1.6;
+  }
+  textarea:focus{outline:none;border-color:var(--accent)}
+  textarea.output{color:var(--accent-2)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .btn{
+    border:1px solid var(--border);background:var(--panel-2);
+    color:var(--text);padding:9px 16px;border-radius:10px;
+    font-size:13px;cursor:pointer;font-family:inherit;
+    transition:.15s;
+  }
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{filter:brightness(1.1)}
+  .tips{display:grid;gap:10px}
+  .tip{background:var(--panel-2);border-left:3px solid var(--accent);border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.7}
+  .tip code{font-family:var(--mono);color:var(--accent-2);background:rgba(34,197,94,.1);padding:1px 6px;border-radius:4px}
+  .tip.warn{border-left-color:var(--warn)}
+  .tip.warn code{color:var(--warn);background:rgba(245,158,11,.1)}
+  .arrow{text-align:center;color:var(--muted);font-size:20px;margin:6px 0}
+  .stat{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Windows ↔ WSL 路径转换器</h1>
+  <div class="sub">批量转换盘符路径，适配 WSL2 挂载目录 <code style="font-family:var(--mono)">/mnt/盘符/...</code>，可直接粘贴到代码配置里。</div>
+
+  <div class="panel">
+    <div class="dir-row">
+      <span class="dir-label">转换方向</span>
+      <div class="seg" id="seg">
+        <button data-dir="auto" class="active">自动识别</button>
+        <button data-dir="w2u">Windows → WSL</button>
+        <button data-dir="u2w">WSL → Windows</button>
+      </div>
+    </div>
+
+    <label class="dir-label" style="margin-bottom:8px;display:block">输入路径（每行一个）</label>
+    <textarea id="input" placeholder="例如：&#10;C:\datasets\VOC2012&#10;D:\code\dinov2&#10;C:\Users\张三\Documents\模型权重"></textarea>
+
+    <div class="row">
+      <button class="btn primary" id="convert">转换</button>
+      <button class="btn" id="copy">复制结果</button>
+      <button class="btn" id="sample">填入示例</button>
+      <button class="btn" id="clear">清空</button>
+    </div>
+
+    <div class="arrow">↓</div>
+
+    <label class="dir-label" style="margin-bottom:8px;display:block">转换结果</label>
+    <textarea id="output" class="output" readonly placeholder="转换后的路径会显示在这里"></textarea>
+    <div class="stat" id="stat"></div>
+  </div>
+
+  <div class="panel">
+    <div class="tips">
+      <div class="tip">
+        <b>转换规则</b><br>
+        Windows → WSL：盘符 <code>C:</code> 映射为 <code>/mnt/c</code>，反斜杠 <code>\</code> 转为正斜杠 <code>/</code>。<br>
+        例：<code>C:\datasets\VOC2012</code> → <code>/mnt/c/datasets/VOC2012</code>
+      </div>
+      <div class="tip">
+        <b>反向转换</b><br>
+        WSL → Windows：<code>/mnt/c/datasets/VOC2012</code> → <code>C:\datasets\VOC2012</code>，盘符自动大写。
+      </div>
+      <div class="tip warn">
+        <b>注意事项</b><br>
+        路径含空格或中文时，在 WSL 命令行里建议用引号包住，例如 <code>"/mnt/c/Users/My Name/data"</code>；写进 Python 配置字符串时无需额外加引号。
+      </div>
+      <div class="tip warn">
+        <b>已知限制（以下情况本工具不做转换，输出标记为“无法识别”或按原样处理）</b>
+        <ul style="margin:6px 0 0 18px;padding:0;line-height:1.8">
+          <li>网络共享路径：UNC 路径 <code>\\server\share\...</code> 不处理。</li>
+          <li>WSL 原生 Linux 路径：<code>/home/user/...</code>、<code>/root/...</code>、<code>/etc/...</code> 等不属于 <code>/mnt/</code> Windows 挂载区，不会转成 Windows 盘符路径；在 Windows 资源管理器中需通过 <code>\\wsl$\发行版名\home\user</code> 形式访问，本工具不生成该形式。</li>
+          <li>尾部斜杠：转换结果会去掉路径末尾的斜杠，目录结尾的 <code>/</code> 或 <code>\</code> 不保留。</li>
+          <li>首尾引号：输入路径首尾成对的单引号或双引号会被去除，转换结果不再带引号；含空格的路径在命令行中使用时需手动重新加引号。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let dir = 'auto';
+
+document.querySelectorAll('#seg button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#seg button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    dir = btn.dataset.dir;
+    convert();
+  });
+});
+
+function detectLine(line){
+  const t = line.trim();
+  if(/^\/mnt\//i.test(t)) return 'u2w';
+  if(/^[A-Za-z]:[\\/]/.test(t)) return 'w2u';
+  return null;
+}
+
+function toWsl(win){
+  let t = win.trim().replace(/^["']|["']$/g,'');
+  if(/^\/mnt\//i.test(t)) return t.replace(/\\/g,'/');
+  const m = t.match(/^([A-Za-z]):[\\/](.*)$/);
+  if(!m) return null;
+  const drive = m[1].toLowerCase();
+  const rest = m[2].replace(/\\/g,'/').replace(/\/+$/,'');
+  return `/mnt/${drive}/${rest}`;
+}
+
+function toWin(wsl){
+  let t = wsl.trim().replace(/^["']|["']$/g,'');
+  const m = t.match(/^\/mnt\/([A-Za-z])\/?(.*)$/);
+  if(!m) return null;
+  const drive = m[1].toUpperCase();
+  const rest = m[2].replace(/\//g,'\\').replace(/\\+$/,'');
+  return `${drive}:\\${rest}`;
+}
+
+function convert(){
+  const raw = $('input').value;
+  const lines = raw.split(/\r?\n/);
+  const out = [];
+  let ok = 0, fail = 0;
+
+  lines.forEach(line=>{
+    if(!line.trim()){ out.push(''); return; }
+    let useDir = dir;
+    if(dir === 'auto') useDir = detectLine(line) || 'w2u';
+    const res = useDir === 'u2w' ? toWin(line) : toWsl(line);
+    if(res === null){
+      out.push(`# 无法识别: ${line.trim()}`);
+      fail++;
+    }else{
+      out.push(res);
+      ok++;
+    }
+  });
+
+  $('output').value = out.join('\n');
+  $('stat').textContent = `成功 ${ok} 条` + (fail ? `，无法识别 ${fail} 条` : '');
+}
+
+$('convert').addEventListener('click', convert);
+$('sample').addEventListener('click',()=>{
+  $('input').value = [
+    'C:\\datasets\\VOC2012',
+    'D:\\code\\dinov2',
+    'C:\\Users\\张三\\Documents\\模型权重\\dinov2_vits14_reg4_pretrain.pth',
+    '/mnt/e/projects/wsss/cam_vis'
+  ].join('\n');
+  convert();
+});
+$('clear').addEventListener('click',()=>{
+  $('input').value='';$('output').value='';$('stat').textContent='';
+});
+$('copy').addEventListener('click',async()=>{
+  const v = $('output').value;
+  if(!v) return;
+  try{
+    await navigator.clipboard.writeText(v);
+    const btn = $('copy');
+    const old = btn.textContent;
+    btn.textContent='已复制 ✓';
+    setTimeout(()=>btn.textContent=old,1200);
+  }catch(e){
+    $('output').select();
+    document.execCommand('copy');
+  }
+});
+</script>
+</body>
+</html>
