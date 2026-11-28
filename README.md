@@ -6,6 +6,9 @@ A zero-dependency, single-file web tool to batch convert file paths between Wind
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![HTML5](https://img.shields.io/badge/HTML-5-orange)]()
 
+## 🌐 在线体验 / Live Demo
+👉 **[点击这里直接使用 (Click here to use)](https://Ma-En-Na.github.io/wsl-path-converter/)** 
+
 ## ✨ 功能特点 / Features
 - **双向转换 (Bidirectional)**: 支持 Windows → WSL (`C:\` 转为 `/mnt/c/`)，以及 WSL → Windows (`/mnt/c/` 转为 `C:\`)。
 - **批量处理 (Batch Processing)**: 支持多行输入，一键批量转换。
